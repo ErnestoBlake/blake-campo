@@ -1950,7 +1950,7 @@ function encolar(sobre){
    LLEGADA OLVIDADA: «Olvidé registrar mi llegada» guarda la hora real declarada + motivo junto a la hora del teléfono (queda marcada
    LLEGADA DECLARADA en la columna Actividades del renglón de Llegada). REQUIERE el bloque V79 del conector para la pestaña Refacciones
    y el correo de cobranza a Esther y Yuzzeth. */
-const APP_VER = "v106";
+const APP_VER = "v107";
 /* v91/v104: versión nueva. La app revisa al abrir, al volver a primer plano y cada 10 min. Desde la v104 se actualiza SOLA cuando es seguro
    (sin captura en curso: ningún campo activo, ninguna ventana abierta y 45 s sin tocar la pantalla); si no es seguro, muestra el botón. Nada se pierde:
    todo lo capturado ya está guardado en el teléfono. */
@@ -7747,7 +7747,7 @@ function ldBotonSeguro(b){
 function ldBloquear(probs){
   const primero = probs[0], palabras = [];
   probs.forEach(p=> p.hall.forEach(h=>{ if(palabras.indexOf(h.palabra) < 0) palabras.push(h.palabra); }));
-  avisar("⛔ No se puede enviar", "Está usando lenguaje no permitido: " + palabras.slice(0, 5).map(w=>"«" + w + "»").join(", ") +
+  avisar("⛔ NO SE PUEDE CERRAR NI ENVIAR", "La actividad o aclaración NO se puede cerrar porque está usando lenguaje ambiguo no permitido: " + palabras.slice(0, 5).map(w=>"«" + w + "»").join(", ") +
     ". En Blake Inc no se permiten palabras dudosas ni ambiguas en ningún reporte, aclaración, pendiente o actividad. " +
     "Corrija el texto marcado en rojo. Si no pudo verificarlo, escriba: " + LD_ESCAPE + ".", "error");
   try{ primero.el.scrollIntoView({ block:"center", behavior:"smooth" }); primero.el.focus({ preventScroll:true }); }catch(e){}
@@ -7782,7 +7782,7 @@ document.addEventListener("keydown", e=>{
       if(obj && obj.tipo && !LIBRES.test(String(obj.tipo))){
         const campo = obj.casilla || obj.nota || obj.motivo || "";
         const hall = ldDetectar(campo);
-        if(hall.length){ avisar("⛔ No se puede enviar", ldMensaje(hall), "error"); return { ok:false, error:"Lenguaje no permitido: " + hall.map(h=>h.palabra).join(", ") }; }
+        if(hall.length){ avisar("⛔ NO SE PUEDE CERRAR NI ENVIAR", "La actividad o aclaración NO se puede cerrar porque está usando lenguaje ambiguo no permitido. " + ldMensaje(hall), "error"); return { ok:false, error:"Lenguaje no permitido: " + hall.map(h=>h.palabra).join(", ") }; }
       }
     }catch(e){}
     return _llamar.apply(this, arguments);

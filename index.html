@@ -1950,7 +1950,7 @@ function encolar(sobre){
    LLEGADA OLVIDADA: «Olvidé registrar mi llegada» guarda la hora real declarada + motivo junto a la hora del teléfono (queda marcada
    LLEGADA DECLARADA en la columna Actividades del renglón de Llegada). REQUIERE el bloque V79 del conector para la pestaña Refacciones
    y el correo de cobranza a Esther y Yuzzeth. */
-const APP_VER = "v105";
+const APP_VER = "v106";
 /* v91/v104: versión nueva. La app revisa al abrir, al volver a primer plano y cada 10 min. Desde la v104 se actualiza SOLA cuando es seguro
    (sin captura en curso: ningún campo activo, ninguna ventana abierta y 45 s sin tocar la pantalla); si no es seguro, muestra el botón. Nada se pierde:
    todo lo capturado ya está guardado en el teléfono. */
@@ -7673,6 +7673,130 @@ setInterval(()=>{ try{ subirVideos(); }catch(e){} }, 30000);
 document.addEventListener("visibilitychange", ()=>{ if(document.visibilityState === "visible"){ try{ subirVideos(); }catch(e){} } });
 try{ if(navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener("change", ()=>{ pintarVideos(); subirVideos(); }); }catch(e){}
 try{ initAcordeon(); pintarAcordeon(); }catch(e){ console.error(e); }
+
+/* ======================================================================
+   v106 (27-nov-2026) — CONTROL DE LENGUAJE DUDOSO O AMBIGUO (toda la app)
+   Instrucción del Señor Ernesto: ningún reporte, aclaración, pendiente ni actividad puede
+   enviarse con palabras de duda ("al parecer", "creo que"…) ni con palabras que dejan cabos
+   sueltos ("varios", "etc.", "trabajos pendientes"…). La app AVISA cuál es la palabra y que ese
+   lenguaje no está permitido, marca el campo en rojo y BLOQUEA cualquier botón de la pantalla
+   hasta corregirlo. Solo se revisa lo que la persona escribe (nunca los textos asignados que
+   solo se muestran). Escape honesto permitido: «No pude verificar: [motivo] y avisé a [persona]».
+   Aplica también a administradores. Solo app; el conector no cambia.
+   ====================================================================== */
+const LD_DUDA = ["al parecer","parece que","parece ser","me parece","aparentemente","supuestamente","creo que","yo creo","supongo","me imagino","tal vez","quiza","quizas","a lo mejor","probablemente","posiblemente","no se si","no estoy seguro","no estoy segura","mas o menos","algo asi","como que","por ahi","ya casi"];
+const LD_VAGO  = ["varios","varias","diversos","diversas","etc","etcetera","entre otros","entre otras","y demas","algunas cosas","cosas varias","lo de siempre","lo mismo","mas tarde","mas adelante","en estos dias","pronto","cuando pueda","cuando se pueda"];
+function ldNorm(t){
+  return " " + String(t == null ? "" : t).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim() + " ";
+}
+/* Devuelve [{palabra, tipo, motivo}] con lo que encuentre (sin repetir). */
+function ldDetectar(texto){
+  const n = ldNorm(texto), hall = [], vistos = {};
+  const poner = (p, tipo, motivo)=>{ if(!vistos[p]){ vistos[p] = 1; hall.push({ palabra:p, tipo, motivo }); } };
+  LD_DUDA.forEach(p=>{ if(n.indexOf(" " + p + " ") >= 0) poner(p, "duda", "expresa duda"); });
+  LD_VAGO.forEach(p=>{ if(n.indexOf(" " + p + " ") >= 0) poner(p, "vago", "deja el hecho sin precisar"); });
+  const m = / (trabajos|facturas|cosas|asuntos|temas|actividades|tareas|pagos|cobros) pendientes /.exec(n);
+  if(m) poner(m[1] + " pendientes", "vago", "no dice cuáles son");
+  if(/^ apoyo( |$)/.test(n) || / apoyo (en|a|con) /.test(n) && n.trim().split(" ").length < 8) poner("apoyo", "vago", "«Apoyo» no es una descripción válida: diga qué hizo");
+  return hall;
+}
+const LD_ESCAPE = "No pude verificar: [motivo] y avisé a [persona]";
+function ldMensaje(hall){
+  const lista = hall.slice(0, 4).map(h=> "«" + h.palabra + "»").join(", ");
+  return "<b>PALABRA NO PERMITIDA: " + lista + ".</b> En Blake Inc no se permite lenguaje dudoso, ambiguo ni que deje cabos sueltos en ningún reporte, aclaración, pendiente ni actividad. " +
+         "Escriba solo lo que usted verificó, con datos exactos (qué, dónde, cuándo, quién). " +
+         "Si no pudo verificarlo, escriba: <b>" + LD_ESCAPE + "</b>.";
+}
+function ldCampos(raiz){
+  return Array.prototype.slice.call((raiz || document).querySelectorAll("textarea, input[type=text], input:not([type])")).filter(el=>{
+    if(el.disabled || el.readOnly || el.hasAttribute("data-ld-skip")) return false;
+    if(el.getClientRects().length === 0) return false;
+    if(el.closest("[hidden]")) return false;
+    return true;
+  });
+}
+function ldAvisoCampo(el, hall){
+  let av = el._ldAv;
+  if(!hall.length){
+    if(av && av.parentNode) av.parentNode.removeChild(av);
+    el._ldAv = null; el.classList.remove("ld-mal"); return;
+  }
+  if(!av){
+    av = document.createElement("div"); av.className = "ld-aviso"; av.setAttribute("role", "alert");
+    el.insertAdjacentElement("afterend", av); el._ldAv = av;
+  }
+  el.classList.add("ld-mal");
+  const h = ldMensaje(hall); if(av.dataset.h !== h){ av.innerHTML = h; av.dataset.h = h; }
+}
+function ldRevisarCampo(el){ const hall = ldDetectar(el.value); ldAvisoCampo(el, hall); return hall; }
+/* Campos con problema dentro de una pantalla */
+function ldProblemas(raiz){
+  const out = [];
+  ldCampos(raiz).forEach(el=>{ const hall = ldRevisarCampo(el); if(hall.length) out.push({ el, hall }); });
+  return out;
+}
+const LD_SEGUROS = /^(\s*[←‹«<]?\s*)(cancelar|atr[aá]s|volver|regresar|men[uú]|cerrar|salir|inicio|✕|×|x)\b/i;
+function ldBotonSeguro(b){
+  if(b.closest("#aviso")) return true;
+  const t = (b.getAttribute("aria-label") || b.textContent || "").trim();
+  if(LD_SEGUROS.test(t)) return true;
+  if(/(cerrar|atras|volver|cancel)/i.test(b.className || "")) return true;
+  return false;
+}
+function ldBloquear(probs){
+  const primero = probs[0], palabras = [];
+  probs.forEach(p=> p.hall.forEach(h=>{ if(palabras.indexOf(h.palabra) < 0) palabras.push(h.palabra); }));
+  avisar("⛔ No se puede enviar", "Está usando lenguaje no permitido: " + palabras.slice(0, 5).map(w=>"«" + w + "»").join(", ") +
+    ". En Blake Inc no se permiten palabras dudosas ni ambiguas en ningún reporte, aclaración, pendiente o actividad. " +
+    "Corrija el texto marcado en rojo. Si no pudo verificarlo, escriba: " + LD_ESCAPE + ".", "error");
+  try{ primero.el.scrollIntoView({ block:"center", behavior:"smooth" }); primero.el.focus({ preventScroll:true }); }catch(e){}
+}
+document.addEventListener("input", e=>{
+  const el = e.target;
+  if(el && (el.tagName === "TEXTAREA" || (el.tagName === "INPUT" && (!el.type || el.type === "text")))){
+    if(!el.hasAttribute("data-ld-skip")) ldRevisarCampo(el);
+  }
+}, true);
+document.addEventListener("click", e=>{
+  const b = e.target && e.target.closest ? e.target.closest("button, [role=button], input[type=button], input[type=submit]") : null;
+  if(!b || ldBotonSeguro(b)) return;
+  const raiz = b.closest(".pantalla") || document;
+  const probs = ldProblemas(raiz);
+  if(probs.length){ e.preventDefault(); e.stopImmediatePropagation(); ldBloquear(probs); }
+}, true);
+document.addEventListener("keydown", e=>{
+  if(e.key !== "Enter") return;
+  const el = e.target;
+  if(el && el.tagName === "INPUT" && (!el.type || el.type === "text") && !el.hasAttribute("data-ld-skip")){
+    const hall = ldRevisarCampo(el);
+    if(hall.length){ e.preventDefault(); e.stopImmediatePropagation(); ldBloquear([{ el, hall }]); }
+  }
+}, true);
+/* Red de seguridad para llamadas directas al conector que llevan texto escrito por la persona. */
+(function(){
+  const _llamar = cmLlamar;
+  const LIBRES = /^(bor_|val_lista|act_estado|comida_lista|comida_pin_)/;
+  cmLlamar = async function(obj){
+    try{
+      if(obj && obj.tipo && !LIBRES.test(String(obj.tipo))){
+        const campo = obj.casilla || obj.nota || obj.motivo || "";
+        const hall = ldDetectar(campo);
+        if(hall.length){ avisar("⛔ No se puede enviar", ldMensaje(hall), "error"); return { ok:false, error:"Lenguaje no permitido: " + hall.map(h=>h.palabra).join(", ") }; }
+      }
+    }catch(e){}
+    return _llamar.apply(this, arguments);
+  };
+})();
+(function(){
+  const css = document.createElement("style");
+  css.textContent =
+    ".ld-mal{border:3px solid #FF5C4F !important;box-shadow:0 0 0 3px rgba(224,65,58,.35) !important}" +
+    ".ld-aviso{margin:8px 0 12px;padding:14px 16px;border-radius:6px;background:#B0140E;border:3px solid #FF5C4F;color:#fff;" +
+    "font-size:17px;line-height:1.45;font-weight:600;animation:palpitaFalla 1.2s ease-in-out infinite}" +
+    ".ld-aviso b{font-weight:800}";
+  document.head.appendChild(css);
+})();
 </script>
 </body>
 </html>

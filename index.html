@@ -1950,7 +1950,7 @@ function encolar(sobre){
    LLEGADA OLVIDADA: «Olvidé registrar mi llegada» guarda la hora real declarada + motivo junto a la hora del teléfono (queda marcada
    LLEGADA DECLARADA en la columna Actividades del renglón de Llegada). REQUIERE el bloque V79 del conector para la pestaña Refacciones
    y el correo de cobranza a Esther y Yuzzeth. */
-const APP_VER = "v107";
+const APP_VER = "v108";
 /* v91/v104: versión nueva. La app revisa al abrir, al volver a primer plano y cada 10 min. Desde la v104 se actualiza SOLA cuando es seguro
    (sin captura en curso: ningún campo activo, ninguna ventana abierta y 45 s sin tocar la pantalla); si no es seguro, muestra el botón. Nada se pierde:
    todo lo capturado ya está guardado en el teléfono. */
@@ -3275,15 +3275,11 @@ function refacClaves(){
   return out;
 }
 const sinDe = k => !!(estado.sinRefacPorAct && estado.sinRefacPorAct[k]);
-/* v105: planta donde se utilizó cada refacción (obligatoria). Lista: sitios del cliente del servicio + «Otra planta». */
+/* v105: planta donde se utilizó cada refacción (obligatoria). Lista fija v108: BI-40, NM-60, Pragmacero, SM-50 + «Otra planta». */
 const PLANTA_OTRA = "__otra__";
 function plantasServicio(){
-  const o = estado.orden || {}, cn = normCliente(o.titulo || o.cliente || "");
-  const set = [];
-  const add = x => { x = limpiaTxt(x); if(x && !set.includes(x)) set.push(x); };
-  add(o.sitio);
-  ORDENES.forEach(x=>{ if(normCliente(x.titulo || x.cliente || "") === cn) add(x.sitio); });
-  return set;
+  /* v108: la planta es el equipo fabricado por Blake, no el sitio del cliente. Lista fija. */
+  return ["BI-40","NM-60","Pragmacero","SM-50"];
 }
 function plantaFinal(r){ return r && r.planta === PLANTA_OTRA ? limpiaTxt(r.plantaOtra) : limpiaTxt(r && r.planta); }
 function htmlPlanta(r, i, p){

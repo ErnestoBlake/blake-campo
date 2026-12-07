@@ -732,6 +732,7 @@ details.val-res[open]>summary::before{content:"▾ "}
 .renglon input.renglon-tit:focus{outline:2px solid var(--naranja-glow);outline-offset:2px;border-color:var(--naranja)}
 .fa-lbl[data-falta="1"]{color:#FFC24D}
 .renglon-refac{margin-top:8px}
+.rol-serv{margin-bottom:12px;padding:10px;border:1px solid var(--linea);border-radius:10px}
 .ra-bloque{margin-top:12px;padding-top:10px;border-top:1px dashed var(--linea)}
 .ra-item{margin:0 0 10px;padding:10px;background:var(--acero-900);border:1px solid var(--linea);border-left:4px solid var(--naranja);border-radius:4px}
 .ra-cab{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
@@ -933,6 +934,10 @@ select.refac-org{width:100%;margin-top:0;min-height:58px;font-size:17px;backgrou
     </div>
   <!-- v85: Refacciones justo después de las actividades, en el paso de salida -->
   <div class="acc-grupo" id="refacSeccion" data-acc="Refacciones y materiales" hidden>
+    <div class="rol-serv" id="rolServSel"><span class="campo-lbl">Hoy, en este servicio, trabajo como:</span>
+      <label class="chk-linea"><input type="radio" name="rolServ" value="operativo"> Operativo (campo, planta, instalación)</label>
+      <label class="chk-linea"><input type="radio" name="rolServ" value="administrativo"> Administrativo (oficina; no pide refacciones)</label>
+    </div>
     <label class="campo-lbl">Otras refacciones o materiales <b>(opcional)</b></label>
     <p class="renglon-ayuda">Las refacciones de cada actividad se capturan <b>dentro de la propia actividad</b> (con la casilla «No se utilizaron refacciones»). Aquí solo anote lo que se usó en el servicio y <b>no corresponde a ninguna actividad</b> declarada. Si la compró en campo, debe anexar la foto del ticket o factura (cámara o galería).</p>
     <div id="refacLista"></div>
@@ -1675,7 +1680,7 @@ const estado = {
   tecnico:"", usuario:"", token:"", rol:"", orden:null,
   eventos:{}, fotos:{ antes:[], despues:[] },
   sabado:false, cierreDirecto:false,   /* v75: se fijan al registrar la llegada / al elegir cerrar sin comida */
-  refacciones:[], sinRefacciones:false, motivoNoRefac:"", sinRefacPorAct:{}, motivoPorAct:{}, valSup:null, incompleta:null, comentarioCliente:"",
+  refacciones:[], sinRefacciones:false, motivoNoRefac:"", sinRefacPorAct:{}, motivoPorAct:{}, rolServ:"", valSup:null, incompleta:null, comentarioCliente:"",
   actividades:"", renglones:[], firma:null, firmaTec:null, incluirFirma:false,
   cola:[], leyendo:false,
   enviados:0,   // sobres realmente entregados al conector en este servicio
@@ -1743,7 +1748,7 @@ function persistir(){
       orden:estado.orden, eventos:estado.eventos, fotos:fotosMeta, actividades:estado.actividades, renglones:estado.renglones,
       incluirFirma:estado.incluirFirma, firma:estado.firma || null, firmaTec:estado.firmaTec || null, sinFirmaCli:!!estado.sinFirmaCli, motivoSinFirma:estado.motivoSinFirma || "",
       sabado:!!estado.sabado, cierreDirecto:!!estado.cierreDirecto,
-      refacciones:estado.refacciones, sinRefacciones:!!estado.sinRefacciones, motivoNoRefac:estado.motivoNoRefac||"", sinRefacPorAct:estado.sinRefacPorAct||{}, motivoPorAct:estado.motivoPorAct||{}, valSup:estado.valSup||null, incompleta:estado.incompleta||null, comentarioCliente:estado.comentarioCliente
+      refacciones:estado.refacciones, sinRefacciones:!!estado.sinRefacciones, motivoNoRefac:estado.motivoNoRefac||"", sinRefacPorAct:estado.sinRefacPorAct||{}, motivoPorAct:estado.motivoPorAct||{}, rolServ:estado.rolServ||"", valSup:estado.valSup||null, incompleta:estado.incompleta||null, comentarioCliente:estado.comentarioCliente
     }));
     /* v36: la cola ya NO vive aquí sino en IndexedDB (ver "Almacén del
        teléfono"). Solo si el teléfono no tiene IndexedDB se usa el método viejo. */
@@ -1770,7 +1775,7 @@ function restaurar(){
       estado.incluirFirma = !!g.incluirFirma; estado.firma = g.firma || null; estado.firmaTec = g.firmaTec || null; estado.sinFirmaCli = !!g.sinFirmaCli; estado.motivoSinFirma = String(g.motivoSinFirma || "");
       estado.sabado = !!g.sabado; estado.cierreDirecto = !!g.cierreDirecto;
       estado.refacciones = Array.isArray(g.refacciones) ? g.refacciones : [];
-      estado.sinRefacciones = !!g.sinRefacciones; estado.motivoNoRefac = String(g.motivoNoRefac||""); estado.sinRefacPorAct = (g.sinRefacPorAct && typeof g.sinRefacPorAct==="object") ? g.sinRefacPorAct : {}; estado.motivoPorAct = (g.motivoPorAct && typeof g.motivoPorAct==="object") ? g.motivoPorAct : {}; estado.valSup = (g.valSup && typeof g.valSup==="object") ? g.valSup : null; estado.incompleta = (g.incompleta && g.incompleta.ok) ? g.incompleta : null; estado.comentarioCliente = String(g.comentarioCliente||"");
+      estado.sinRefacciones = !!g.sinRefacciones; estado.rolServ = (g.rolServ==="operativo"||g.rolServ==="administrativo") ? g.rolServ : ""; estado.motivoNoRefac = String(g.motivoNoRefac||""); estado.sinRefacPorAct = (g.sinRefacPorAct && typeof g.sinRefacPorAct==="object") ? g.sinRefacPorAct : {}; estado.motivoPorAct = (g.motivoPorAct && typeof g.motivoPorAct==="object") ? g.motivoPorAct : {}; estado.valSup = (g.valSup && typeof g.valSup==="object") ? g.valSup : null; estado.incompleta = (g.incompleta && g.incompleta.ok) ? g.incompleta : null; estado.comentarioCliente = String(g.comentarioCliente||"");
     }
     /* Cola vieja (v35 y anteriores) guardada en localStorage: se toma aquí y
        cargarCola() la pasa a IndexedDB sin perder nada. */
@@ -1950,7 +1955,7 @@ function encolar(sobre){
    LLEGADA OLVIDADA: «Olvidé registrar mi llegada» guarda la hora real declarada + motivo junto a la hora del teléfono (queda marcada
    LLEGADA DECLARADA en la columna Actividades del renglón de Llegada). REQUIERE el bloque V79 del conector para la pestaña Refacciones
    y el correo de cobranza a Esther y Yuzzeth. */
-const APP_VER = "v108";
+const APP_VER = "v109";
 /* v91/v104: versión nueva. La app revisa al abrir, al volver a primer plano y cada 10 min. Desde la v104 se actualiza SOLA cuando es seguro
    (sin captura en curso: ningún campo activo, ninguna ventana abierta y 45 s sin tocar la pantalla); si no es seguro, muestra el botón. Nada se pierde:
    todo lo capturado ya está guardado en el teléfono. */
@@ -3275,6 +3280,16 @@ function refacClaves(){
   return out;
 }
 const sinDe = k => !!(estado.sinRefacPorAct && estado.sinRefacPorAct[k]);
+/* v109: rol con el que trabaja la persona EN ESTE servicio. Por defecto: administrativo si está en la lista de administrativos; puede cambiarlo con el selector. */
+function rolAdminAhora(){
+  if(estado.rolServ === "administrativo") return true;
+  if(estado.rolServ === "operativo") return false;
+  try{ return cmEsAdministrativo(); }catch(e){ return false; }
+}
+function pintarRolServ(){
+  const a = rolAdminAhora();
+  document.querySelectorAll('input[name="rolServ"]').forEach(x=>{ x.checked = (x.value === (a ? "administrativo" : "operativo")); });
+}
 /* v105: planta donde se utilizó cada refacción (obligatoria). Lista fija v108: BI-40, NM-60, Pragmacero, SM-50 + «Otra planta». */
 const PLANTA_OTRA = "__otra__";
 function plantasServicio(){
@@ -3298,7 +3313,7 @@ function refaccionesLimpias(){
 /* true cuando TODAS las actividades declaradas dijeron «no se utilizaron refacciones» y no hay ninguna capturada. */
 function sinRefacTodo(){
   const ks = refacClaves();
-  return ks.length > 0 && refaccionesLimpias().length === 0 && ks.every(k=>sinDe(k.key));
+  return ks.length > 0 && refaccionesLimpias().length === 0 && (rolAdminAhora() || ks.every(k=>sinDe(k.key)));
 }
 /* v79/v88: lo que el sistema detectó en el texto de cada actividad que dijo «ninguna» y el motivo con que el técnico dice que NO es refacción. */
 function motivoNoRefacVigente(){
@@ -3338,6 +3353,7 @@ function validaItemsRefac(rf, etiqueta){
 }
 function validaRefacActividad(k, rfTodas){
   const rf = rfTodas.filter(r=>r.ak===k.key);
+  if(!rf.length && rolAdminAhora()) return { ok:true };   /* v109: administrativo, sin refacciones obligatorias */
   if(!rf.length){
     if(!sinDe(k.key)) return { ok:false, msg:"las refacciones de «" + k.titulo + "»: capturarlas o marcar «No se utilizaron refacciones»" };
     const p = pistaRefaccion([k.texto]);
@@ -3390,7 +3406,7 @@ function htmlRefacAct(key){
   (estado.refacciones||[]).forEach((r,i)=>{ if(r && (r.ak||"")===key) lst.push([r,i]); });
   const rf = refaccionesLimpias().filter(r=>r.ak===key);
   const falta = !validaRefacActividad(k, refaccionesLimpias()).ok;
-  const items = sin ? "" : lst.map(([r,i],n)=>`
+  const items_ = (r,i,n)=>`
     <div class="ra-item">
       <div class="ra-cab"><span class="ra-num">Refacción ${n+1}</span><button type="button" class="ra-quitar" data-i="${i}">Quitar</button></div>
       <span class="ra-lbl">¿Qué pieza o material?</span>
@@ -3404,9 +3420,20 @@ function htmlRefacAct(key){
       <span class="ra-lbl">¿De dónde salió?</span>
       <select class="refac-org ra-org" data-i="${i}" aria-label="Origen"><option value="">Origen de la refacción…</option><option value="Almacén Blake"${r.org==="Almacén Blake"?" selected":""}>Salió del almacén de Blake</option><option value="Comprada en campo"${r.org==="Comprada en campo"?" selected":""}>Se compró en campo</option></select>
       ${r.org==="Comprada en campo" ? `<div class="refac-ticket"><button type="button" class="btn btn-sec ra-foto" data-i="${i}">${r.ticket ? "Volver a tomar la foto del ticket" : "Foto del ticket o factura (cámara o galería · obligatoria)"}</button><span class="refac-ticket-est ${r.ticket ? "ok" : "falta"}">${r.ticket ? "✓ Foto del ticket guardada" : "Falta la foto del ticket o factura"}</span></div>` : ""}
-    </div>`).join("");
+    </div>`;
+  const items = sin ? "" : lst.map(([r,i],n)=>items_(r,i,n)).join("");
   const p = (sin && !rf.length) ? pistaRefaccion([k.texto]) : "";
   const box = p ? `<div class="ra-box"><p class="renglon-ayuda">En esta actividad dice: «…${esc(p)}…». Eso parece una refacción o material y no puede procesarse como «ninguna». Desmarque la casilla y capture la refacción; si de verdad NO es una refacción, explique por qué:</p><textarea class="ra-motivo" data-k="${esc(key)}" rows="3" maxlength="300" spellcheck="true" lang="es" autocapitalize="sentences" placeholder="Motivo: por qué NO es una refacción ni material (mínimo 15 caracteres)">${esc((estado.motivoPorAct||{})[key]||"")}</textarea></div>` : "";
+  if(rolAdminAhora()){   /* v109: administrativo: sin obligación; solo aviso si el texto menciona material */
+    const pA = lst.length ? "" : pistaRefaccion([k.texto]);
+    const itemsA = lst.map(([r,i],n)=>items_(r,i,n)).join("");
+    return `<div class="ra-bloque" data-k="${esc(key)}">
+    <label class="act-nota-lbl fa-lbl" data-falta="0">Refacciones o materiales de esta actividad <b>(opcional · administrativo)</b>${lst.length ? " · " + rf.length : ""}</label>
+    ${pA ? `<div class="ra-box"><p class="renglon-ayuda">En esta actividad dice: «…${esc(pA)}…». Si usó una refacción o material, agréguela; si no, ignore este aviso.</p></div>` : ""}
+    ${itemsA}
+    <button type="button" class="btn btn-sec renglon-agregar ra-add" data-k="${esc(key)}"${lst.length>=MAX_REFAC ? " disabled" : ""}>+ Agregar refacción</button>
+  </div>`;
+  }
   return `<div class="ra-bloque" data-k="${esc(key)}">
     <label class="act-nota-lbl fa-lbl" data-falta="${falta ? 1 : 0}">Refacciones o materiales usados en esta actividad <b>(obligatorio)</b>${(!sin && lst.length) ? " · " + rf.length : ""}</label>
     ${items}
@@ -3470,6 +3497,7 @@ function moverRefacRenglon(quitado){
 }
 function pintarRefac(){
   const cont = $("#refacLista"); if(!cont) return;
+  try{ pintarRolServ(); }catch(e){}
   estado.refacciones = Array.isArray(estado.refacciones) ? estado.refacciones : [];
   estado.sinRefacciones = false;
   $("#btnRefacAgregar").disabled = estado.refacciones.filter(r=>r && !(r.ak||"")).length >= MAX_REFAC;
@@ -3509,6 +3537,12 @@ $("#btnRefacAgregar").addEventListener("click", ()=>{
   if(estado.refacciones.filter(r=>r && !(r.ak||"")).length >= MAX_REFAC) return;
   estado.refacciones.push({ desc:"", cant:"", uni:"pza", cod:"", org:"", ticket:"", planta:"", plantaOtra:"", ak:"" }); persistir(); pintarRefac(); pintarBoton();
   const l = document.querySelectorAll("#refacLista .refac-desc"); if(l.length) l[l.length-1].focus();
+});
+document.addEventListener("change", e=>{
+  const t = e.target; if(!t || t.name !== "rolServ") return;
+  estado.rolServ = t.value === "administrativo" ? "administrativo" : "operativo";
+  if(estado.rolServ === "administrativo"){ estado.sinRefacPorAct = {}; estado.motivoPorAct = {}; }
+  repintarRefacTodo();
 });
 $("#chkSinRefac").addEventListener("change", e=>{
   estado.sinRefacciones = e.target.checked;
@@ -4576,7 +4610,7 @@ function limpiarServicio(){
   estado.eventos = {};
   estado.fotos = { antes:[], despues:[] };
   estado.actividades = ""; estado.renglones = []; estado.firma = null; estado.firmaTec = null; estado.incluirFirma = false; estado.sinFirmaCli = false; estado.motivoSinFirma = ""; estado.orden = null;
-  estado.sabado = false; estado.cierreDirecto = false; estado.refacciones = []; estado.sinRefacciones = false; estado.motivoNoRefac = ""; estado.sinRefacPorAct = {}; estado.motivoPorAct = {}; estado.valSup = null; estado.incompleta = null; estado.comentarioCliente = "";
+  estado.sabado = false; estado.cierreDirecto = false; estado.refacciones = []; estado.sinRefacciones = false; estado.motivoNoRefac = ""; estado.sinRefacPorAct = {}; estado.motivoPorAct = {}; estado.rolServ = ""; estado.valSup = null; estado.incompleta = null; estado.comentarioCliente = "";
   act.fotosAct = {}; borrarFotosAct();
   estado.enviados = 0;
   if(firmaCliente) firmaCliente.reiniciar();
@@ -5286,7 +5320,7 @@ function encolarHojaCliente(o, reporteId, ids, snap){
     actividadesDet: snap.actividadesDet,   /* v43: título y descripción por separado */
     noConcluidas: snap.noConcluidas || [],   /* v61: pendientes/canceladas con su justificación */
     detalle: "",
-    refacciones: refaccionesLimpias(), sinRefacciones: sinRefacTodo(), comentarioCliente: limpiaTxt(estado.comentarioCliente) + ((estado.sinFirmaCli && !estado.firma) ? ((limpiaTxt(estado.comentarioCliente) ? " · " : "") + "El cliente no firmó. Motivo: " + limpiaTxt(estado.motivoSinFirma)) : ""),
+    refacciones: refaccionesLimpias(), sinRefacciones: sinRefacTodo(), rolServicio: rolAdminAhora() ? "administrativo" : "operativo", comentarioCliente: limpiaTxt(estado.comentarioCliente) + ((estado.sinFirmaCli && !estado.firma) ? ((limpiaTxt(estado.comentarioCliente) ? " · " : "") + "El cliente no firmó. Motivo: " + limpiaTxt(estado.motivoSinFirma)) : ""),
     motivoNoRefac: (motivoNoRefacVigente() || {}).motivo || "", pistaNoRefac: (motivoNoRefacVigente() || {}).pista || "", salidaIncompleta: incompletaVigente(),
     firma: (!esInterno() && estado.incluirFirma && estado.firma) ? estado.firma : "",
     firmaSupervisor: "",
@@ -5314,7 +5348,7 @@ function encolarReporteAct(o){
     items: ids.map(id=>({ id, estado:act.marcas[id], nota:(act.notas[id] || "").trim() })),
     adicionales: adicC,
     detalle: estado.actividades.trim() + textoExtraCierre(),
-    refacciones: refaccionesLimpias(), sinRefacciones: sinRefacTodo(), comentarioCliente: limpiaTxt(estado.comentarioCliente)
+    refacciones: refaccionesLimpias(), sinRefacciones: sinRefacTodo(), rolServicio: rolAdminAhora() ? "administrativo" : "operativo", comentarioCliente: limpiaTxt(estado.comentarioCliente)
   });
   let nF = 0;
   estado.fotos.despues.filter(f=>f.url).forEach((f)=> encolar({

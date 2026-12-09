@@ -1955,7 +1955,7 @@ function encolar(sobre){
    LLEGADA OLVIDADA: «Olvidé registrar mi llegada» guarda la hora real declarada + motivo junto a la hora del teléfono (queda marcada
    LLEGADA DECLARADA en la columna Actividades del renglón de Llegada). REQUIERE el bloque V79 del conector para la pestaña Refacciones
    y el correo de cobranza a Esther y Yuzzeth. */
-const APP_VER = "v110";
+const APP_VER = "v111";
 /* v91/v104: versión nueva. La app revisa al abrir, al volver a primer plano y cada 10 min. Desde la v104 se actualiza SOLA cuando es seguro
    (sin captura en curso: ningún campo activo, ninguna ventana abierta y 45 s sin tocar la pantalla); si no es seguro, muestra el botón. Nada se pierde:
    todo lo capturado ya está guardado en el teléfono. */
@@ -5110,6 +5110,16 @@ $("#msEnviar").addEventListener("click", ()=>{
     : "Sin señal: quedó guardada en el teléfono y se enviará sola al recuperar la conexión.", "ok");
   pintarActividades();
 });
+/* v111: el título vive dentro de un botón (para plegar) y por eso no se puede seleccionar; este botón copia el texto completo. */
+document.addEventListener("click", e=>{
+  const b = e.target.closest && e.target.closest(".act-copiar"); if(!b) return;
+  const a = act.lista.find(x=> String(x.id) === String(b.dataset.copiar)); if(!a) return;
+  const txt = String(a.titulo || a.texto || "");
+  const listo = ()=>{ const t = b.textContent; b.textContent = "✓ Texto copiado"; setTimeout(()=>{ b.textContent = t; }, 1800); };
+  const alt = ()=>{ try{ const ta = document.createElement("textarea"); ta.value = txt; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove(); listo(); }catch(_){ avisar("No se pudo copiar", "Intente de nuevo.", "alerta"); } };
+  if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(txt).then(listo, alt); else alt();
+});
 function htmlReasig(a){ return htmlReasigBase(a) + htmlSede(a); }
 function htmlReasigBase(a){
   if(esAclaracion(a)) return "";
@@ -5178,6 +5188,7 @@ function htmlActConsulta(a){
     <div class="act-cuerpo">
     <div class="act-top"><span class="act-fecha">${cli}</span></div>
     ${a.nota ? `<div class="act-nota-previa">${esc(a.nota).replace(/\n/g,"<br>")}</div>` : ""}
+    <button type="button" class="link-volver act-copiar" data-copiar="${esc(String(a.id))}">Copiar texto de la actividad</button>
     ${htmlReasig(a)}
     </div>
   </div>`;
@@ -5228,6 +5239,7 @@ function htmlActItem(a){
     ${cabAct(id, a, f, m, ab, origen)}
     <div class="act-cuerpo">
     ${a.nota ? `<div class="act-nota-previa">${esc(a.nota).replace(/\n/g,"<br>")}</div>` : ""}
+    <button type="button" class="link-volver act-copiar" data-copiar="${esc(id)}">Copiar texto de la actividad</button>
     ${htmlReasig(a)}
     <div class="act-ops">${ops}</div>
     ${(m==="TERMINADA" && formServicioActivo()) ? htmlFormTipo(id, m) : (pideNota ? `<label class="act-nota-lbl">${m==="TERMINADA" ? "Detalla qué hiciste (mínimo " + MIN_DETALLE + " caracteres)" : (m==="PENDIENTE" ? "¿Por qué quedó pendiente?" : "¿Por qué se cancela?")}</label>
@@ -6145,6 +6157,12 @@ async function asignarActividades(){
   /* v62: si la lista del equipo tiene más de 2 minutos, se vuelve a leer antes de comparar */
   if(navigator.onLine && (!adm.actualizado || Date.now() - new Date(adm.actualizado).getTime() > 120000)){
     await refrescarEquipo();
+  }
+  /* v111: una actividad = una sola cosa. Si el texto trae varios pasos numerados (1) 2) 3)), no se asigna. */
+  const juntas = textos.filter(t=> (String(t).match(/(?:^|[\s:;.])\d{1,2}\)\s/g) || []).length >= 2);
+  if(juntas.length){
+    avisar("Varias actividades en una", "Cada actividad debe ser una sola cosa. Separe los pasos 1) 2) 3) en renglones distintos (un renglón por actividad) y vuelva a asignar.", "alerta");
+    return;
   }
   const dups = buscarDuplicados(textos, responsable);
   if(dups.length){ mostrarDup(dups); return; }

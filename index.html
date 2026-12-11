@@ -1955,7 +1955,7 @@ function encolar(sobre){
    LLEGADA OLVIDADA: «Olvidé registrar mi llegada» guarda la hora real declarada + motivo junto a la hora del teléfono (queda marcada
    LLEGADA DECLARADA en la columna Actividades del renglón de Llegada). REQUIERE el bloque V79 del conector para la pestaña Refacciones
    y el correo de cobranza a Esther y Yuzzeth. */
-const APP_VER = "v111";
+const APP_VER = "v112";
 /* v91/v104: versión nueva. La app revisa al abrir, al volver a primer plano y cada 10 min. Desde la v104 se actualiza SOLA cuando es seguro
    (sin captura en curso: ningún campo activo, ninguna ventana abierta y 45 s sin tocar la pantalla); si no es seguro, muestra el botón. Nada se pierde:
    todo lo capturado ya está guardado en el teléfono. */
@@ -5334,7 +5334,7 @@ function encolarHojaCliente(o, reporteId, ids, snap){
     detalle: "",
     refacciones: refaccionesLimpias(), sinRefacciones: sinRefacTodo(), rolServicio: rolAdminAhora() ? "administrativo" : "operativo", comentarioCliente: limpiaTxt(estado.comentarioCliente) + ((estado.sinFirmaCli && !estado.firma) ? ((limpiaTxt(estado.comentarioCliente) ? " · " : "") + "El cliente no firmó. Motivo: " + limpiaTxt(estado.motivoSinFirma)) : ""),
     motivoNoRefac: (motivoNoRefacVigente() || {}).motivo || "", pistaNoRefac: (motivoNoRefacVigente() || {}).pista || "", salidaIncompleta: incompletaVigente(),
-    firma: (!esInterno() && estado.incluirFirma && estado.firma) ? estado.firma : "",
+    firma: (!esInterno() && estado.incluirFirma && estado.firma) ? estado.firma : ((!esInterno() && firmaClienteCubierta()) ? (Object.keys(act.term||{}).map(k=>act.term[k]).filter(t=>t && t.firma).map(t=>t.firma).pop() || "") : ""),   /* v112: si cada actividad ya traía su firma, el reporte no sale sin firma */
     firmaSupervisor: "",
     validacion: esInterno() ? validacionCierre(snap) : null,   /* v94/v96: se valida a distancia; si cada actividad ya se validó al terminarla, el cierre es directo */
     firmaTecnico: estado.firmaTec || "",
@@ -7145,6 +7145,11 @@ $("#mtEnviar").addEventListener("click", ()=>{
   const intento = prev && prev.intento ? prev.intento : 1;
   const folio = (estado.orden && estado.orden.folio) || "";
   act.term[id] = { estado:"SIN ENVIAR", valId: "ACT-" + id + "-" + folio + (intento > 1 ? "-" + intento : ""), intento, firma: ext ? _termFirma : "", clienteNombre: ext ? nombre : "", ts: Date.now() };
+  /* v112: la firma del cliente por actividad NO se perdía solo en el teléfono: antes solo viajaba «firmo:true». Ahora la imagen sale por la cola (con reintentos y sin señal) como evidencia del servicio. */
+  if(ext && _termFirma){
+    const _o = estado.orden || {};
+    encolar({ tipo:"foto", tecnico:estado.tecnico, cliente:_o.cliente||"", orden:_o.orden||"", fase:"firma", fecha:hoy(), hora:ahora(), imagen:_termFirma, folio:_o.folio||"" });
+  }
   guardarAct(); $("#modalTerm").hidden = true; _termId = "";
   repintarAct(); termEnviar(id);
 });

@@ -376,6 +376,18 @@ body{
   .aviso[data-tipo="error"]{animation:none;background:#E0413A}
 }
 
+/* v113: error en la propia pantalla de entrada. Contraseña o dato mal: letrero AMARILLO con borde rojo pegado al botón y campos en rojo,
+   para que no pase desapercibido (el aviso rojo de arriba se conserva). Se quita al escribir de nuevo. */
+.error-inline{
+  background:#FFD400;color:#1A1200;border:4px solid #B0140E;border-radius:6px;
+  padding:14px 16px;margin:0 0 14px;font-size:17px;line-height:1.4;font-weight:700;text-align:left;
+  box-shadow:0 0 0 4px rgba(255,212,0,.35);animation:sacudeError .45s ease-in-out 1;
+}
+.error-inline strong{display:block;font-size:20px;letter-spacing:.04em;text-transform:uppercase;margin-bottom:4px;color:#B0140E}
+.portada input.invalido{border:3px solid #FF3B30;background:#3A1210;box-shadow:0 0 0 3px rgba(255,59,48,.35)}
+@keyframes sacudeError{0%,100%{transform:translateX(0)}20%{transform:translateX(-9px)}40%{transform:translateX(9px)}60%{transform:translateX(-6px)}80%{transform:translateX(6px)}}
+@media (prefers-reduced-motion:reduce){ .error-inline{animation:none} }
+
 /* ---------- Portadas (identidad y selección de servicio) ---------- */
 .portada{
   position:fixed;inset:0;z-index:100;background:var(--acero-900);
@@ -1955,7 +1967,7 @@ function encolar(sobre){
    LLEGADA OLVIDADA: «Olvidé registrar mi llegada» guarda la hora real declarada + motivo junto a la hora del teléfono (queda marcada
    LLEGADA DECLARADA en la columna Actividades del renglón de Llegada). REQUIERE el bloque V79 del conector para la pestaña Refacciones
    y el correo de cobranza a Esther y Yuzzeth. */
-const APP_VER = "v112";
+const APP_VER = "v113";
 /* v91/v104: versión nueva. La app revisa al abrir, al volver a primer plano y cada 10 min. Desde la v104 se actualiza SOLA cuando es seguro
    (sin captura en curso: ningún campo activo, ninguna ventana abierta y 45 s sin tocar la pantalla); si no es seguro, muestra el botón. Nada se pierde:
    todo lo capturado ya está guardado en el teléfono. */
@@ -2242,6 +2254,7 @@ function avisar(titulo, texto, tipo="info"){
   el.innerHTML=`<strong>${titulo}</strong>${texto}` +
     (grave ? `<span class="aviso-cerrar">Toque aqui para cerrar</span>` : "");
   el.classList.add("ver");
+  if(tipo==="error"){ try{ errorEnPortada(titulo, texto); }catch(e){} }
   clearTimeout(avisoTimer);
   // Una falla no desaparece sola: se queda hasta que el tecnico la toque,
   // y ademas vibra el telefono. Los avisos normales siguen igual.
@@ -2258,7 +2271,26 @@ function avisar(titulo, texto, tipo="info"){
 function cerrarAviso(){
   const el = $("#aviso");
   if(el) el.classList.remove("ver");
+  try{ limpiarErrorPortada(); }catch(e){}
 }
+/* v113: letrero amarillo y campos en rojo dentro de la portada visible (inicio de sesión y contraseña). */
+function limpiarErrorPortada(){
+  document.querySelectorAll(".error-inline").forEach(n=> n.remove());
+  document.querySelectorAll("input.invalido").forEach(i=> i.classList.remove("invalido"));
+}
+function errorEnPortada(titulo, texto){
+  const p = document.querySelector(".portada:not([hidden])"); if(!p) return;
+  limpiarErrorPortada();
+  const m = document.createElement("div");
+  m.className = "error-inline"; m.setAttribute("role","alert");
+  const st = document.createElement("strong"); st.textContent = "\u26A0 " + String(titulo || "Error");
+  m.appendChild(st); m.appendChild(document.createTextNode(String(texto || "")));
+  const btn = Array.prototype.find.call(p.querySelectorAll("button.btn"), b=> !b.hidden && b.offsetParent !== null) || p.querySelector("button.btn");
+  if(btn && btn.parentNode) btn.parentNode.insertBefore(m, btn); else (p.querySelector(".portada-caja") || p).appendChild(m);
+  p.querySelectorAll("input[type=email],input[type=password],input[type=text]").forEach(i=>{ if(i.offsetParent !== null) i.classList.add("invalido"); });
+  try{ m.scrollIntoView({block:"center", behavior:"smooth"}); }catch(e){}
+}
+document.addEventListener("input", function(e){ if(e.target && e.target.classList && e.target.classList.contains("invalido")) limpiarErrorPortada(); });
 document.addEventListener("DOMContentLoaded", function(){
   const el=$("#aviso");
   if(el) el.addEventListener("click", cerrarAviso);

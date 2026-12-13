@@ -1986,7 +1986,7 @@ function encolar(sobre){
    LLEGADA OLVIDADA: «Olvidé registrar mi llegada» guarda la hora real declarada + motivo junto a la hora del teléfono (queda marcada
    LLEGADA DECLARADA en la columna Actividades del renglón de Llegada). REQUIERE el bloque V79 del conector para la pestaña Refacciones
    y el correo de cobranza a Esther y Yuzzeth. */
-const APP_VER = "v115";
+const APP_VER = "v116";
 /* v91/v104: versión nueva. La app revisa al abrir, al volver a primer plano y cada 10 min. Desde la v104 se actualiza SOLA cuando es seguro
    (sin captura en curso: ningún campo activo, ninguna ventana abierta y 45 s sin tocar la pantalla); si no es seguro, muestra el botón. Nada se pierde:
    todo lo capturado ya está guardado en el teléfono. */
@@ -5252,8 +5252,8 @@ function htmlActConsulta(a){
 /* ---------- v75: fotos OPCIONALES por actividad (de 1 a 4; no bloquean el cierre) ---------- */
 /* v97: los administradores de la app (Daniel, Brandon, Jorge, Antonio, el Señor Ernesto) solo declaran 1 foto por actividad; los demás, 3. */
 function maxFotosAct(){ return esAdminApp() ? 1 : 3; }
-/* v115: el administrador (Dirección) NO está obligado a tomar fotos para terminar una actividad; son opcionales. */
-const fotosObligatorias = () => !esAdminApp();
+/* v115/v116: SOLO el Sr. Ernesto (ernesto@blakeinc.com.mx) NO está obligado a tomar fotos para terminar una actividad; son opcionales. */
+const fotosObligatorias = () => String(estado.usuario || "").trim().toLowerCase() !== "ernesto@blakeinc.com.mx";
 function htmlFotosAct(id, oblig){
   oblig = oblig && fotosObligatorias();
   const fs = (act.fotosAct && act.fotosAct[id]) || [];

@@ -1144,6 +1144,10 @@ select.refac-org{width:100%;margin-top:0;min-height:58px;font-size:17px;backgrou
       <b>Autorizar cambio de actividades</b>
       <span id="inicioSolDet">Administrador: revisa las solicitudes de reasignación de los colaboradores.</span>
     </button>
+    <button class="menu-op menu-op--acl" id="btnIrDir" type="button" hidden>
+      <b>Dirección: mis asuntos por decidir</b>
+      <span id="inicioDirDet">Sus pendientes, del más antiguo al más nuevo, con los días que llevan abiertos.</span>
+    </button>
     <button class="menu-op menu-op--acl" id="btnIrVal" type="button" hidden>
       <b>Por validar</b>
       <span id="inicioValDet">Supervisor: lee y valida los reportes de servicio interno de los colaboradores.</span>
@@ -1253,6 +1257,21 @@ select.refac-org{width:100%;margin-top:0;min-height:58px;font-size:17px;backgrou
   </div>
 </div>
 
+<!-- v114: Pantalla Dirección: asuntos por decidir (solo administrador) -->
+<div class="pantalla" id="dirPantalla" hidden>
+  <div class="pantalla-caja">
+    <div class="pantalla-cab">
+      <button class="link-volver" id="btnDirMenu" type="button">← Menú</button>
+      <button class="link-volver" id="btnDirRefrescar" type="button">↻ Actualizar</button>
+    </div>
+    <div class="act-cab">
+      <span class="etiqueta">Dirección</span>
+      <h2>Mis asuntos por decidir</h2>
+      <p class="pista" id="dirSync">—</p>
+    </div>
+    <div id="dirLista"></div>
+  </div>
+</div>
 <!-- v57: Pantalla: autorizar cambio de actividades (solicitudes de reasignación) -->
 <div class="pantalla" id="solPantalla" hidden>
   <div class="pantalla-caja">
@@ -1967,7 +1986,7 @@ function encolar(sobre){
    LLEGADA OLVIDADA: «Olvidé registrar mi llegada» guarda la hora real declarada + motivo junto a la hora del teléfono (queda marcada
    LLEGADA DECLARADA en la columna Actividades del renglón de Llegada). REQUIERE el bloque V79 del conector para la pestaña Refacciones
    y el correo de cobranza a Esther y Yuzzeth. */
-const APP_VER = "v113";
+const APP_VER = "v114";
 /* v91/v104: versión nueva. La app revisa al abrir, al volver a primer plano y cada 10 min. Desde la v104 se actualiza SOLA cuando es seguro
    (sin captura en curso: ningún campo activo, ninguna ventana abierta y 45 s sin tocar la pantalla); si no es seguro, muestra el botón. Nada se pierde:
    todo lo capturado ya está guardado en el teléfono. */
@@ -3977,6 +3996,7 @@ const PANTALLAS_RETORNO = {
   admin:        "#adminPantalla",
   equipo:       "#equipoPantalla",
   sol:          "#solPantalla",
+  dir:          "#dirPantalla",
   comida:       "#comidaPantalla",
   val:          "#valPantalla"
 };
@@ -3985,7 +4005,7 @@ function sesionVencidaEn(pantalla){
   estado.sesionVencida = true;
   Object.values(PANTALLAS_RETORNO).forEach(sel=>{ const p = $(sel); if(p) p.hidden = true; });
   $("#inicio").hidden = true;
-  const nombre = { aclaraciones:"Aclaraciones", actividades:"Mis actividades", admin:"el panel de administrador", equipo:"Actividades del equipo", sol:"Autorizar cambio de actividades", comida:"Autorizar comida", val:"Por validar" }[_volverA] || "donde estaba";
+  const nombre = { aclaraciones:"Aclaraciones", actividades:"Mis actividades", admin:"el panel de administrador", equipo:"Actividades del equipo", sol:"Autorizar cambio de actividades", dir:"Dirección", comida:"Autorizar comida", val:"Por validar" }[_volverA] || "donde estaba";
   avisar("Entre de nuevo, con señal",
     `El servidor ya no reconoce la sesión de este teléfono. Escriba su correo y contraseña: al entrar regresará a ${nombre}. No se perdió nada.`, "error");
   pedirLogin();
@@ -3997,6 +4017,7 @@ function volverTrasLogin(){
   if(destino === "admin" && esAdminApp()){ $("#inicio").hidden = true; abrirAdmin(); return true; }
   if(destino === "equipo" && esAdminApp()){ $("#inicio").hidden = true; abrirEquipo(); return true; }
   if(destino === "sol" && esAdminApp()){ $("#inicio").hidden = true; abrirSol(); return true; }
+  if(destino === "dir" && esAdminApp()){ $("#inicio").hidden = true; abrirDir(); return true; }
   if(destino === "comida" && esAdminApp()){ $("#inicio").hidden = true; abrirComidaSup(); return true; }
   if(destino === "val" && esAdminApp()){ $("#inicio").hidden = true; abrirValSup(); return true; }
   return false;
@@ -4823,12 +4844,13 @@ function mostrarInicio(){
   $("#btnIrEquipo").hidden = !esAdminApp();
   $("#equipoPantalla").hidden = true;
   $("#solPantalla").hidden = true;
+  $("#dirPantalla").hidden = true;
   $("#comidaPantalla").hidden = true;
   $("#valPantalla").hidden = true;
   $("#clientePantalla").hidden = true;
   $("#aclaracionesPantalla").hidden = true;
   $("#portadaClave").hidden = true;
-  pintarBotonSol();
+  pintarBotonSol(); try{ pintarBotonDir(); }catch(e){}
   try{ pintarBotonComida(); if(esAdminApp()) cmSupCargar(true); cmRevisar(); }catch(e){}
   try{ pintarBotonVal(); if(esAdminApp()) vsCargar(true); }catch(e){}
   if(esAdminApp() && navigator.onLine && !adm.cargando) refrescarEquipo();   /* v57: contador de solicitudes */
@@ -5612,7 +5634,7 @@ async function refrescarEquipo(){
   if(!resp){ avisar("Sin conexión", "No se pudo leer el equipo. Se muestra lo último cargado.", "info"); pintarAdmin(); pintarVerEquipo(); return; }
   if(!resp.ok){
     if(/sesi[oó]n|autorizado/i.test(resp.error || "")){
-      sesionVencidaEn(!$("#solPantalla").hidden ? "sol" : (!$("#equipoPantalla").hidden ? "equipo" : "admin")); return;
+      sesionVencidaEn(!$("#solPantalla").hidden ? "sol" : !$("#dirPantalla").hidden ? "dir" : (!$("#equipoPantalla").hidden ? "equipo" : "admin")); return;
     }
     avisar("No se pudo cargar el equipo", resp.error || "Error del conector.", "error");
     pintarAdmin(); pintarVerEquipo(); return;
@@ -5623,6 +5645,7 @@ async function refrescarEquipo(){
   adm.caps = Array.isArray(resp.caps) ? resp.caps : [];                        /* v63 */
   adm.actualizado = new Date().toISOString();
   pintarAdmin(); pintarVerEquipo();
+  try{ pintarBotonDir(); if(!$("#dirPantalla").hidden) pintarDir(); }catch(e){}
 }
 /* v59: pantalla de espera mientras se procesa la autorización o el rechazo */
 let _procOcupado = false;
@@ -5701,6 +5724,79 @@ function abrirSol(){
 $("#btnIrSol").addEventListener("click", ()=>{ $("#inicio").hidden = true; abrirSol(); });
 $("#btnSolMenu").addEventListener("click", ()=>{ $("#solPantalla").hidden = true; mostrarInicio(); });
 $("#btnSolRefrescar").addEventListener("click", refrescarEquipo);
+
+/* ============================================================
+   v114 — DIRECCIÓN: «Mis asuntos por decidir» (solo administrador)
+   Muestra los pendientes del propio director, del más antiguo al más nuevo,
+   con los días que llevan abiertos (rojo si pasan de 7). «Lo veo después»
+   reprograma la fecha y «No» cancela con motivo, usando las mismas acciones
+   del panel de administrador (el servidor valida el rol otra vez).
+   ============================================================ */
+const DIR_DIAS_ALERTA = 7;
+function diasAbierto(a){
+  const f = a && a.fecha; if(!f) return null;
+  const p = String(f).slice(0,10).split("-").map(Number); if(p.length < 3 || !p[0]) return null;
+  const h = hoyISO().split("-").map(Number);
+  return Math.max(0, Math.round((Date.UTC(h[0],h[1]-1,h[2]) - Date.UTC(p[0],p[1]-1,p[2])) / 86400000));
+}
+function misAsuntosDir(){
+  const yo = adm.usuarios.find(u=> u.usuario === estado.usuario);
+  const L = yo && Array.isArray(yo.pendientes) ? yo.pendientes.slice() : [];
+  return L.sort((x,y)=> (diasAbierto(y) ?? -1) - (diasAbierto(x) ?? -1));
+}
+function pintarBotonDir(){
+  const b = $("#btnIrDir"); if(!b) return;
+  b.hidden = !esAdminApp(); if(b.hidden) return;
+  const L = misAsuntosDir(), viejos = L.filter(a=> (diasAbierto(a) ?? 0) > DIR_DIAS_ALERTA).length;
+  $("#inicioDirDet").textContent = !adm.usuarios.length ? "Sus pendientes, del más antiguo al más nuevo, con los días que llevan abiertos."
+    : (L.length ? `${L.length} por decidir` + (viejos ? ` · ⚠ ${viejos} con más de ${DIR_DIAS_ALERTA} días abiertos.` : ".") : "✓ Sin asuntos por decidir.");
+}
+function abrirDir(){
+  const p = $("#dirPantalla"); p.hidden = false; p.scrollTop = 0;
+  pintarDir(); refrescarEquipo();
+}
+function pintarDir(){
+  const cont = $("#dirLista"); if(!cont) return;
+  const hora = adm.actualizado ? new Date(adm.actualizado).toLocaleTimeString("es-MX", { hour:"2-digit", minute:"2-digit", hour12:false }) : "";
+  $("#dirSync").textContent = (adm.cargando ? "Actualizando…" : (hora ? "Actualizado " + hora : "Sin descargar")) + (navigator.onLine ? "" : " · sin conexión");
+  if(!adm.usuarios.length){ cont.innerHTML = `<p class="pista act-vacio">${adm.cargando ? "Cargando…" : "Aún no se descarga la información."}</p>`; return; }
+  const L = misAsuntosDir();
+  if(!L.length){ cont.innerHTML = `<p class="pista act-vacio">✓ Sin asuntos por decidir.</p>`; return; }
+  cont.innerHTML = L.map(a=>{
+    const d = diasAbierto(a), viejo = d != null && d > DIR_DIAS_ALERTA;
+    return `<div class="adm-tarea">
+      <div>${esc(a.titulo || a.texto)}</div>
+      <div class="adm-meta"><span class="act-fecha ${viejo ? "atrasada" : ""}">${d == null ? "Sin fecha" : (viejo ? "⚠ " : "") + d + " día" + (d === 1 ? "" : "s") + " abierto"}</span>${chipsPrio(a)}<span class="act-fecha">${a.cliente ? esc(a.cliente) : "sin cliente"}</span></div>
+      <div class="adm-acciones">
+        <button type="button" data-dacc="despues" data-id="${esc(a.id)}">Lo veo después</button>
+        <button type="button" data-dacc="no" data-peligro="1" data-id="${esc(a.id)}">No</button>
+      </div>
+      <div class="adm-editor" id="dired-${esc(a.id)}" hidden></div>
+    </div>`;
+  }).join("");
+  cont.querySelectorAll("[data-dacc]").forEach(b=> b.onclick = ()=> editorDir(b.dataset.id, b.dataset.dacc));
+}
+function editorDir(id, acc){
+  $("#dirLista").querySelectorAll(".adm-editor").forEach(e=>{ e.hidden = true; e.innerHTML = ""; });
+  const caja = $(`#dired-${CSS.escape(id)}`); if(!caja) return;
+  caja.innerHTML = acc === "despues"
+    ? `<label class="adm-campo">¿Para qué fecha lo vuelve a ver?</label><input type="date" class="ed-fecha" value="${hoyISO()}">
+       <div class="adm-acciones"><button type="button" class="ed-ok">Guardar</button><button type="button" class="ed-no">Cerrar</button></div>`
+    : `<label class="adm-campo">Motivo de «No»</label><input type="text" class="ed-motivo" maxlength="200" placeholder="¿Por qué no?">
+       <div class="adm-acciones"><button type="button" class="ed-ok" data-peligro="1">Confirmar «No»</button><button type="button" class="ed-no">Cerrar</button></div>`;
+  caja.hidden = false;
+  caja.querySelector(".ed-no").onclick = ()=>{ caja.hidden = true; caja.innerHTML = ""; };
+  caja.querySelector(".ed-ok").onclick = ()=>{
+    const sobre = { tipo:"asignar", token:estado.token, id };
+    if(acc === "despues"){ sobre.accion = "fecha"; sobre.fecha = caja.querySelector(".ed-fecha").value; if(!sobre.fecha) return; }
+    else{ sobre.accion = "cancelar"; sobre.motivo = caja.querySelector(".ed-motivo").value.trim(); if(sobre.motivo.length < 3){ avisar("Falta el motivo", "Escriba por qué es «No».", "error"); return; } }
+    caja.hidden = true; caja.innerHTML = "";
+    mandarAdmin(sobre, acc === "despues" ? "Asunto reprogramado" : "Asunto cancelado (No)");
+  };
+}
+$("#btnIrDir").addEventListener("click", ()=>{ $("#inicio").hidden = true; abrirDir(); });
+$("#btnDirMenu").addEventListener("click", ()=>{ $("#dirPantalla").hidden = true; mostrarInicio(); });
+$("#btnDirRefrescar").addEventListener("click", refrescarEquipo);
 $("#btnAdmRefrescar").addEventListener("click", refrescarEquipo);
 
 /* Lista de clientes para asignar. Siempre incluye "Blake Inc" (trabajo interno). */
@@ -6118,7 +6214,7 @@ function mandarAdmin(sobre, titulo){
 }
 async function esperarColaYRefrescar(){
   for(let i = 0; i < 40 && estado.cola.length; i++) await new Promise(r=>setTimeout(r, 500));
-  if(estado.cola.length === 0 && (!$("#adminPantalla").hidden || !$("#solPantalla").hidden)) refrescarEquipo();
+  if(estado.cola.length === 0 && (!$("#adminPantalla").hidden || !$("#solPantalla").hidden || !$("#dirPantalla").hidden)) refrescarEquipo();
 }
 
 /* v62 · Bloqueo de duplicados al asignar.
@@ -6783,7 +6879,7 @@ function cmRevisar(){
   }
 }
 function irAServicioAbierto(){
-  ["#inicio","#actividadesPantalla","#adminPantalla","#equipoPantalla","#solPantalla","#clientePantalla","#aclaracionesPantalla","#portadaClave","#comidaPantalla","#ordenes"]
+  ["#inicio","#actividadesPantalla","#adminPantalla","#equipoPantalla","#solPantalla","#dirPantalla","#clientePantalla","#aclaracionesPantalla","#portadaClave","#comidaPantalla","#ordenes"]
     .forEach(s=>{ const e = $(s); if(e) e.hidden = true; });
   pintar(); window.scrollTo(0,0);
 }

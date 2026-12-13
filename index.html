@@ -1986,7 +1986,7 @@ function encolar(sobre){
    LLEGADA OLVIDADA: «Olvidé registrar mi llegada» guarda la hora real declarada + motivo junto a la hora del teléfono (queda marcada
    LLEGADA DECLARADA en la columna Actividades del renglón de Llegada). REQUIERE el bloque V79 del conector para la pestaña Refacciones
    y el correo de cobranza a Esther y Yuzzeth. */
-const APP_VER = "v114";
+const APP_VER = "v115";
 /* v91/v104: versión nueva. La app revisa al abrir, al volver a primer plano y cada 10 min. Desde la v104 se actualiza SOLA cuando es seguro
    (sin captura en curso: ningún campo activo, ninguna ventana abierta y 45 s sin tocar la pantalla); si no es seguro, muestra el botón. Nada se pierde:
    todo lo capturado ya está guardado en el teléfono. */
@@ -2513,7 +2513,7 @@ function pintarEvidencia(){
     ? "Evidencia — ANTES de iniciar" : (estado.sabado ? "Evidencia del servicio" : "Evidencia — DESPUÉS (al terminar)");
   const faltanF = Math.max(0, 3 - fotos.length);
   /* v72: se aclara qué es obligatorio. DESPUÉS (cierre) bloquea la salida; ANTES solo se recomienda. */
-  const oblig = fase !== "antes";
+  const oblig = fase !== "antes" && fotosObligatorias();
   $("#evNota").textContent = bloqueado
     ? "Primero registra la llegada; luego podrás tomar las fotos."
     : (oblig
@@ -3694,6 +3694,7 @@ function pintarFotosRenglones(){
   });
 }
 function faltanFotosActs(){
+  if(!fotosObligatorias()) return 0;
   const fa = act.fotosAct || {};
   let n = 0;
   idsMarcadosCliente().filter(id=>act.marcas[id]==="TERMINADA").forEach(id=>{ if(((fa[id]||[]).length) < maxFotosAct()) n++; });
@@ -5251,7 +5252,10 @@ function htmlActConsulta(a){
 /* ---------- v75: fotos OPCIONALES por actividad (de 1 a 4; no bloquean el cierre) ---------- */
 /* v97: los administradores de la app (Daniel, Brandon, Jorge, Antonio, el Señor Ernesto) solo declaran 1 foto por actividad; los demás, 3. */
 function maxFotosAct(){ return esAdminApp() ? 1 : 3; }
+/* v115: el administrador (Dirección) NO está obligado a tomar fotos para terminar una actividad; son opcionales. */
+const fotosObligatorias = () => !esAdminApp();
 function htmlFotosAct(id, oblig){
+  oblig = oblig && fotosObligatorias();
   const fs = (act.fotosAct && act.fotosAct[id]) || [];
   const celdas = fs.map((f,i)=>`<div class="celda"><img src="${f.url}" alt="Foto ${i+1} de la actividad"><button type="button" class="quitar-foto fa-quitar" data-id="${esc(id)}" data-i="${i}" aria-label="Quitar foto">✕</button></div>`).join("");
   const add = fs.length < maxFotosAct() ? `<button class="celda add fa-add" type="button" data-id="${esc(id)}" aria-label="Agregar foto de esta actividad"><span>+</span></button>` : "";
@@ -5550,10 +5554,10 @@ function pintarEnvioAct(){
   const { faltan } = validarAct();
   $("#btnEnviarAct").disabled = faltan.length > 0;
   const n = $("#actNotaEnvio");
-  n.classList.toggle("alerta", faltan.length > 0 || act.fotos.length < 3);
+  n.classList.toggle("alerta", faltan.length > 0 || (fotosObligatorias() && act.fotos.length < 3));
   n.textContent = faltan.length
     ? "Para enviar falta: " + faltan.join("; ") + "."
-    : (act.fotos.length < 3
+    : (fotosObligatorias() && act.fotos.length < 3
         ? "Aviso: con menos de 3 fotos la calificación del reporte baja 2 puntos."
         : "Listo para enviar. Si no hay señal, se guarda en el teléfono y se envía solo.");
   $("#actDetalleConteo").textContent = act.detalle.length + " caracteres";

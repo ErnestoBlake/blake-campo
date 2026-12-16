@@ -577,6 +577,8 @@ details.val-res[open]>summary::before{content:"▾ "}
 .adm-persona>b{font-family:var(--display);font-size:17px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;display:block}
 .adm-persona>.adm-puesto{font-family:var(--dato);font-size:10.5px;color:var(--plata);display:block;margin-bottom:8px}
 .adm-persona[data-cero="1"]{border-left-color:var(--verde)}
+.adm-tarea.listo{background:rgba(47,181,124,.14);border-left:4px solid var(--verde);padding-left:8px;border-radius:6px}
+.adm-tarea.listo .ed-ok{background:var(--verde);color:#08110C;font-weight:700}
 .adm-tarea{border-top:1px dashed var(--linea);padding:10px 0 4px;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
 .adm-tarea .adm-meta{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
 .adm-acciones{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
@@ -1986,7 +1988,7 @@ function encolar(sobre){
    LLEGADA OLVIDADA: «Olvidé registrar mi llegada» guarda la hora real declarada + motivo junto a la hora del teléfono (queda marcada
    LLEGADA DECLARADA en la columna Actividades del renglón de Llegada). REQUIERE el bloque V79 del conector para la pestaña Refacciones
    y el correo de cobranza a Esther y Yuzzeth. */
-const APP_VER = "v117";
+const APP_VER = "v118";
 /* v91/v104: versión nueva. La app revisa al abrir, al volver a primer plano y cada 10 min. Desde la v104 se actualiza SOLA cuando es seguro
    (sin captura en curso: ningún campo activo, ninguna ventana abierta y 45 s sin tocar la pantalla); si no es seguro, muestra el botón. Nada se pierde:
    todo lo capturado ya está guardado en el teléfono. */
@@ -5797,7 +5799,10 @@ function editorDir(id, acc){
     : `<label class="adm-campo">Motivo de «No»</label><input type="text" class="ed-motivo" maxlength="200" placeholder="¿Por qué no?">
        <div class="adm-acciones"><button type="button" class="ed-ok" data-peligro="1">Confirmar «No»</button><button type="button" class="ed-no">Cerrar</button></div>`;
   caja.hidden = false;
-  caja.querySelector(".ed-no").onclick = ()=>{ caja.hidden = true; caja.innerHTML = ""; };
+  /* v118: al completar los 15 caracteres de la nota, el recordatorio se pone en verde (listo para cerrar). */
+  const notaEl = caja.querySelector(".ed-nota"), tarjeta = caja.closest(".adm-tarea");
+  if(notaEl && tarjeta) notaEl.addEventListener("input", ()=> tarjeta.classList.toggle("listo", notaEl.value.trim().length >= 15));
+  caja.querySelector(".ed-no").onclick = ()=>{ caja.hidden = true; caja.innerHTML = ""; if(tarjeta) tarjeta.classList.remove("listo"); };
   caja.querySelector(".ed-ok").onclick = ()=>{
     if(acc === "cerrar"){ cerrarRecordatorioDir(id, caja.querySelector(".ed-nota").value.trim()); return; }
     const sobre = { tipo:"asignar", token:estado.token, id };

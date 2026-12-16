@@ -1266,7 +1266,7 @@ select.refac-org{width:100%;margin-top:0;min-height:58px;font-size:17px;backgrou
     </div>
     <div class="act-cab">
       <span class="etiqueta">Dirección</span>
-      <h2>Mis asuntos por decidir</h2>
+      <h2>Mis recordatorios y asuntos por decidir</h2>
       <p class="pista" id="dirSync">—</p>
     </div>
     <div id="dirLista"></div>
@@ -1986,7 +1986,7 @@ function encolar(sobre){
    LLEGADA OLVIDADA: «Olvidé registrar mi llegada» guarda la hora real declarada + motivo junto a la hora del teléfono (queda marcada
    LLEGADA DECLARADA en la columna Actividades del renglón de Llegada). REQUIERE el bloque V79 del conector para la pestaña Refacciones
    y el correo de cobranza a Esther y Yuzzeth. */
-const APP_VER = "v116";
+const APP_VER = "v117";
 /* v91/v104: versión nueva. La app revisa al abrir, al volver a primer plano y cada 10 min. Desde la v104 se actualiza SOLA cuando es seguro
    (sin captura en curso: ningún campo activo, ninguna ventana abierta y 45 s sin tocar la pantalla); si no es seguro, muestra el botón. Nada se pierde:
    todo lo capturado ya está guardado en el teléfono. */
@@ -4940,6 +4940,8 @@ async function refrescarActividades(){
     pintarActividades(); return;
   }
   act.lista = Array.isArray(resp.actividades) ? resp.actividades : [];
+  /* v117: las actividades de la Dirección son recordatorios: viven solo en la pestaña Dirección (no en Mis actividades ni en Servicio en campo). */
+  if(esDireccion()) act.lista = act.lista.filter(a=> esAclaracion(a));
   act.actualizado = new Date().toISOString();
   const vigentes = new Set(act.lista.map(a=>String(a.id)));
   Object.keys(act.marcas).forEach(id=>{ if(!vigentes.has(id)){ delete act.marcas[id]; delete act.notas[id]; delete act.term[id]; } });
@@ -5644,6 +5646,8 @@ async function refrescarEquipo(){
     pintarAdmin(); pintarVerEquipo(); return;
   }
   adm.usuarios = Array.isArray(resp.usuarios) ? resp.usuarios : [];
+  /* v117: los recordatorios de la Dirección son privados: a cualquier otro administrador se le vacían en este teléfono. */
+  if(!esDireccion()) adm.usuarios.forEach(u=>{ if(String(u.usuario || "").toLowerCase() === DIRECCION_USR){ u.pendientes = []; u.reservado = true; } });
   adm.solicitudes = Array.isArray(resp.solicitudes) ? resp.solicitudes : [];   /* v56 */
   adm.sedes = Array.isArray(resp.sedes) ? resp.sedes : [];                     /* v105 */
   adm.caps = Array.isArray(resp.caps) ? resp.caps : [];                        /* v63 */
@@ -5772,6 +5776,7 @@ function pintarDir(){
       <div>${esc(a.titulo || a.texto)}</div>
       <div class="adm-meta"><span class="act-fecha ${viejo ? "atrasada" : ""}">${d == null ? "Sin fecha" : (viejo ? "⚠ " : "") + d + " día" + (d === 1 ? "" : "s") + " abierto"}</span>${chipsPrio(a)}<span class="act-fecha">${a.cliente ? esc(a.cliente) : "sin cliente"}</span></div>
       <div class="adm-acciones">
+        <button type="button" data-dacc="cerrar" data-id="${esc(a.id)}">Cerrar (ya está resuelto)</button>
         <button type="button" data-dacc="despues" data-id="${esc(a.id)}">Lo veo después</button>
         <button type="button" data-dacc="no" data-peligro="1" data-id="${esc(a.id)}">No</button>
       </div>
@@ -5783,7 +5788,10 @@ function pintarDir(){
 function editorDir(id, acc){
   $("#dirLista").querySelectorAll(".adm-editor").forEach(e=>{ e.hidden = true; e.innerHTML = ""; });
   const caja = $(`#dired-${CSS.escape(id)}`); if(!caja) return;
-  caja.innerHTML = acc === "despues"
+  caja.innerHTML = acc === "cerrar"
+    ? `<label class="adm-campo">¿Qué se hizo o se resolvió? (mínimo 15 letras)</label><input type="text" class="ed-nota" maxlength="500" placeholder="Ej.: Ya lo resolví con Jorge por llamada">
+       <div class="adm-acciones"><button type="button" class="ed-ok">Cerrar recordatorio</button><button type="button" class="ed-no">Cancelar</button></div>`
+    : acc === "despues"
     ? `<label class="adm-campo">¿Para qué fecha lo vuelve a ver?</label><input type="date" class="ed-fecha" value="${hoyISO()}">
        <div class="adm-acciones"><button type="button" class="ed-ok">Guardar</button><button type="button" class="ed-no">Cerrar</button></div>`
     : `<label class="adm-campo">Motivo de «No»</label><input type="text" class="ed-motivo" maxlength="200" placeholder="¿Por qué no?">
@@ -5791,12 +5799,29 @@ function editorDir(id, acc){
   caja.hidden = false;
   caja.querySelector(".ed-no").onclick = ()=>{ caja.hidden = true; caja.innerHTML = ""; };
   caja.querySelector(".ed-ok").onclick = ()=>{
+    if(acc === "cerrar"){ cerrarRecordatorioDir(id, caja.querySelector(".ed-nota").value.trim()); return; }
     const sobre = { tipo:"asignar", token:estado.token, id };
     if(acc === "despues"){ sobre.accion = "fecha"; sobre.fecha = caja.querySelector(".ed-fecha").value; if(!sobre.fecha) return; }
     else{ sobre.accion = "cancelar"; sobre.motivo = caja.querySelector(".ed-motivo").value.trim(); if(sobre.motivo.length < 3){ avisar("Falta el motivo", "Escriba por qué es «No».", "error"); return; } }
     caja.hidden = true; caja.innerHTML = "";
     mandarAdmin(sobre, acc === "despues" ? "Asunto reprogramado" : "Asunto cancelado (No)");
   };
+}
+/* v117: cerrar un recordatorio de la Dirección desde la pestaña Dirección.
+   Usa el mismo sobre «reporte_act» que ya entiende el conector (como las aclaraciones): no pide firma, fotos, PDF ni correo.
+   Se comprueba después de actualizar que el servidor sí lo cerró; si no, se avisa. */
+async function cerrarRecordatorioDir(id, nota){
+  if(nota.length < 15){ avisar("Falta la nota", "Escriba qué se hizo o resolvió (mínimo 15 letras).", "error"); return; }
+  const reporteId = "ACL" + idCorto();
+  encolar({ tipo:"reporte_act", token:estado.token, reporteId, cliente:ACL_OFICINA.cliente, sitio:ACL_OFICINA.sitio, folio:reporteId,
+    items:[{ id:String(id), estado:"TERMINADA", nota:(nota + " · Cerrada por la Dirección " + new Date().toLocaleString("es-MX", { day:"2-digit", month:"2-digit", year:"2-digit", hour:"2-digit", minute:"2-digit", hour12:false })).slice(0,600) }],
+    adicionales:[], detalle:"" });
+  avisar("Cerrando recordatorio", "Se envía y se comprueba en unos segundos.", "info");
+  await esperarColaYRefrescar();
+  await new Promise(r=>setTimeout(r, 1500));
+  if(!adm.cargando) await refrescarEquipo();
+  if(misAsuntosDir().some(a=> String(a.id) === String(id))) avisar("No se pudo cerrar", "El servidor no lo marcó como cerrado. Avise a Claude para revisarlo; el recordatorio sigue abierto.", "error");
+  else avisar("Recordatorio cerrado", "Ya no aparece en su lista.", "ok");
 }
 $("#btnIrDir").addEventListener("click", ()=>{ $("#inicio").hidden = true; abrirDir(); });
 $("#btnDirMenu").addEventListener("click", ()=>{ $("#dirPantalla").hidden = true; mostrarInicio(); });
@@ -6008,8 +6033,8 @@ function pintarEquipo(){
     const nAtr = pend.filter(esAtrasada).length;
     return `<div class="adm-persona" data-cero="${pend.length ? "0" : "1"}">
       <b>${esc(u.nombre)}</b>
-      <span class="adm-puesto">${esc(u.puesto || u.rol || "")} · ${pend.length} pendiente(s)${nAtr ? ` · <span class="act-fecha atrasada">${nAtr} atrasada(s)</span>` : ""}</span>
-      ${tareas || `<span class="adm-vacio">✓ Sin pendientes</span>`}
+      <span class="adm-puesto">${esc(u.puesto || u.rol || "")}${u.reservado ? "" : " · " + pend.length + " pendiente(s)"}${nAtr ? ` · <span class="act-fecha atrasada">${nAtr} atrasada(s)</span>` : ""}</span>
+      ${u.reservado ? `<span class="adm-vacio">🔒 Recordatorios privados de la Dirección</span>` : (tareas || `<span class="adm-vacio">✓ Sin pendientes</span>`)}
     </div>`;
   }).join("");
 

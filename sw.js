@@ -4,7 +4,7 @@
      6 s, se abre la copia guardada en el teléfono.
    - Iconos, manifiesto y tipografías: se sirven de la copia guardada.
    - Las llamadas al conector de Google (script.google.com) NO se tocan. */
-const CACHE = "blake-campo-v42";
+const CACHE = "blake-campo-v43";
 const APP = "./index.html";
 const PRECARGA = ["./", APP, "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 

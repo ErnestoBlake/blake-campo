@@ -639,6 +639,9 @@ details.val-res[open]>summary::before{content:"▾ "}
 #modalProc[data-estado="error"] .proc-rueda{animation:none;border-color:var(--rojo)}
 #modalProc[data-estado="error"] .proc-rueda::after{content:"!";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:30px;color:var(--rojo)}
 #modalProc .proc-rueda{position:relative}
+.proc-barra{width:100%;height:10px;border-radius:6px;background:rgba(255,255,255,.12);overflow:hidden;margin:14px 0 4px}
+.proc-barra-llena{height:100%;width:0;background:var(--naranja,#ff7a1a);border-radius:6px;transition:width .5s ease}
+#modalProc[data-estado="ok"] .proc-barra-llena{background:var(--verde)}
 @keyframes procGira{to{transform:rotate(360deg)}}
 #envio h2{margin-bottom:20px}
 .env-barra{height:12px;background:var(--acero-800);border:1px solid var(--linea);border-radius:999px;overflow:hidden}
@@ -1475,6 +1478,7 @@ select.refac-org{width:100%;margin-top:0;min-height:58px;font-size:17px;backgrou
     <span class="etiqueta" id="mpEtiqueta">Procesando</span>
     <h2 id="mpTitulo">Procesando la reasignación…</h2>
     <p class="pista confirmar-texto" id="mpTexto">Espere un momento. No cierre la app ni salga de esta pantalla hasta que termine.</p>
+    <div class="proc-barra" id="mpBarra" hidden aria-hidden="true"><div class="proc-barra-llena" id="mpBarraLlena"></div></div>
     <button class="btn" id="mpOk" type="button" hidden>Entendido</button>
   </div>
 </div>
@@ -1988,7 +1992,7 @@ function encolar(sobre){
    LLEGADA OLVIDADA: «Olvidé registrar mi llegada» guarda la hora real declarada + motivo junto a la hora del teléfono (queda marcada
    LLEGADA DECLARADA en la columna Actividades del renglón de Llegada). REQUIERE el bloque V79 del conector para la pestaña Refacciones
    y el correo de cobranza a Esther y Yuzzeth. */
-const APP_VER = "v119";
+const APP_VER = "v120";
 /* v91/v104: versión nueva. La app revisa al abrir, al volver a primer plano y cada 10 min. Desde la v104 se actualiza SOLA cuando es seguro
    (sin captura en curso: ningún campo activo, ninguna ventana abierta y 45 s sin tocar la pantalla); si no es seguro, muestra el botón. Nada se pierde:
    todo lo capturado ya está guardado en el teléfono. */
@@ -5663,8 +5667,15 @@ function procMostrar(est, etiqueta, titulo, texto, boton){
   const m = $("#modalProc"); m.dataset.estado = est; m.hidden = false;
   $("#mpEtiqueta").textContent = etiqueta; $("#mpTitulo").textContent = titulo; $("#mpTexto").textContent = texto;
   $("#mpOk").hidden = !boton;
+  if(est === "espera" && !/Cerrando/.test(etiqueta)){ const b=$("#mpBarra"); if(b) b.hidden = true; }
 }
 $("#mpOk").addEventListener("click", ()=>{ $("#modalProc").hidden = true; });
+/* v120: barra de avance (0–100) en la pantalla de espera; pct null la oculta. */
+function procBarra(pct){
+  const b = $("#mpBarra"); if(!b) return;
+  if(pct == null){ b.hidden = true; return; }
+  b.hidden = false; $("#mpBarraLlena").style.width = Math.max(0, Math.min(100, pct)) + "%";
+}
 async function procesarSolicitud(sobre, titulo, exito){
   if(_procOcupado) return;
   _procOcupado = true;
@@ -5822,23 +5833,24 @@ async function cerrarRecordatorioDir(id, nota){
   encolar({ tipo:"reporte_act", token:estado.token, reporteId, cliente:ACL_OFICINA.cliente, sitio:ACL_OFICINA.sitio, folio:reporteId,
     items:[{ id:String(id), estado:"TERMINADA", nota:(nota + " · Cerrada por la Dirección " + new Date().toLocaleString("es-MX", { day:"2-digit", month:"2-digit", year:"2-digit", hour:"2-digit", minute:"2-digit", hour12:false })).slice(0,600) }],
     adicionales:[], detalle:"" });
-  avisar("Cerrando recordatorio", "Se envía y se comprueba en unos segundos.", "info");
+  procMostrar("espera", "Cerrando", "Cerrando el recordatorio…", "Paso 1 de 3: enviando al servidor. No salga de esta pantalla.", false); procBarra(10);
   /* v119: antes se comprobaba con la lista vieja (la actualización seguía en curso) y salía «No se pudo cerrar» aunque el servidor sí lo había cerrado.
      Ahora se espera a que salga el envío, se espera cualquier actualización en curso y se reintenta hasta 5 veces (≈ 15 s) con datos realmente nuevos. */
-  for(let i = 0; i < 60 && estado.cola.length; i++) await dormir(500);
-  if(estado.cola.length){ avisar("Envío pendiente", "No hay conexión suficiente. El cierre quedó en cola y se enviará solo; actualice en un momento.", "info"); return; }
+  for(let i = 0; i < 60 && estado.cola.length; i++){ procBarra(10 + Math.min(30, i)); await dormir(500); }
+  if(estado.cola.length){ procBarra(null); procMostrar("error", "En cola", "Aún no se envía", "No hay conexión suficiente. El cierre quedó en cola y se enviará solo; actualice en un momento.", true); return; }
+  procMostrar("espera", "Cerrando", "Cerrando el recordatorio…", "Paso 2 de 3: enviado. Confirmando que el servidor lo marcó como cerrado.", false); procBarra(45);
   const sigue = ()=> misAsuntosDir().some(a=> String(a.id) === String(id));
   let confirmado = false;
   for(let intento = 0; intento < 5 && !confirmado; intento++){
-    if(intento) await dormir(3000);
+    procBarra(45 + intento*10); if(intento) await dormir(3000);
     for(let w = 0; w < 60 && adm.cargando; w++) await dormir(500);
     const antes = adm.actualizado;
     await refrescarEquipo();
     if(adm.actualizado === antes) continue;      /* la lectura falló: no se puede concluir nada */
     if(!sigue()) confirmado = true;
   }
-  if(confirmado){ avisar("Recordatorio cerrado", "Ya no aparece en su lista.", "ok"); return; }
-  avisar("No se pudo confirmar el cierre", "El servidor tardó en contestar. Toque «Actualizar»: si ya no aparece, sí se cerró. Si sigue abierto, avise a Claude con el nombre del recordatorio.", "error");
+  if(confirmado){ procBarra(100); procMostrar("ok", "Listo", "Recordatorio cerrado", "Ya no aparece en su lista.", true); return; }
+  procBarra(null); procMostrar("error", "Sin confirmar", "No se pudo confirmar el cierre", "El servidor tardó en contestar. Toque «Actualizar»: si ya no aparece, sí se cerró. Si sigue abierto, avise a Claude con el nombre del recordatorio.", true);
 }
 $("#btnIrDir").addEventListener("click", ()=>{ $("#inicio").hidden = true; abrirDir(); });
 $("#btnDirMenu").addEventListener("click", ()=>{ $("#dirPantalla").hidden = true; mostrarInicio(); });
